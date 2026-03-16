@@ -1,0 +1,259 @@
+---
+title: 'DAO interfaces'
+description: 'Reference for all DAO interfaces and JDBC utility classes in the GEMIS data access layer.'
+keywords: ['DAO', 'JDBC', 'IMisionDAO', 'ITripulanteDAO', 'data access', 'GestorConexionJDBC']
+---
+
+## Overview
+
+The data access layer is built around a set of DAO (Data Access Object) interfaces in the `eu.esa.gemis.dao` package. Each interface declares the persistence operations available for a given entity. All methods declare `throws AgenciaEsaException` so that JDBC errors are surfaced to the caller in a typed, structured way.
+
+See [Exception handling](/reference/exceptions) for details on how to catch and interpret `AgenciaEsaException`.
+
+---
+
+## IBaseDAO
+
+A base or marker interface. Its full content was not available in the provided source; it likely defines a common contract or serves as a common type for all DAO implementations.
+
+---
+
+## IMisionDAO
+
+Declarations for querying and updating `Mision` records.
+
+### obtenerMisionesIniciadasEnAnyo
+
+```java
+List<Mision> obtenerMisionesIniciadasEnAnyo(int anyo) throws AgenciaEsaException;
+```
+
+Returns all missions whose `fechaInicio` falls within the given calendar year.
+
+<ResponseField name="anyo" type="int" required>
+  The four-digit calendar year to filter by (e.g., `2024`).
+</ResponseField>
+
+**Returns:** `List<Mision>` — possibly empty, never `null`.
+
+**Throws:** `AgenciaEsaException` with `ERROR_CONSULTA` on query failure.
+
+```java
+IMisionDAO misionDAO = new MisionDAOImpl();
+List<Mision> misiones = misionDAO.obtenerMisionesIniciadasEnAnyo(2024);
+for (Mision m : misiones) {
+    System.out.println(m.getNombre());
+}
+```
+
+### actualizarMisionPorNaveCuerpoFecha
+
+```java
+void actualizarMisionPorNaveCuerpoFecha(Mision mision) throws AgenciaEsaException;
+```
+
+Updates an existing mission record. The update criteria and which columns are written depend on the implementation, but the method signature indicates it targets fields related to the spacecraft (`Nave`), the celestial body (`CuerpoCeleste`), and a date.
+
+<ResponseField name="mision" type="Mision" required>
+  The `Mision` object with updated field values. The identifier used to locate the record in the database is implementation-defined.
+</ResponseField>
+
+**Returns:** `void`.
+
+**Throws:** `AgenciaEsaException` with `ERROR_ACTUALIZACION` on update failure.
+
+```java
+mision.setNave(nuevaNave);
+mision.setCuerpoCeleste(nuevoCuerpoCeleste);
+mision.setFechaInicio(LocalDate.of(2025, 3, 1));
+misionDAO.actualizarMisionPorNaveCuerpoFecha(mision);
+```
+
+---
+
+## ITripulanteDAO
+
+Declarations for querying, inserting, and updating `Tripulante` records.
+
+### obtenerTripulantesSinMision
+
+```java
+List<Tripulante> obtenerTripulantesSinMision() throws AgenciaEsaException;
+```
+
+Returns all crew members who are not currently assigned to any mission.
+
+**Returns:** `List<Tripulante>` — possibly empty, never `null`.
+
+**Throws:** `AgenciaEsaException` with `ERROR_CONSULTA` on query failure.
+
+```java
+ITripulanteDAO tripulanteDAO = new TripulanteDAOImpl();
+List<Tripulante> disponibles = tripulanteDAO.obtenerTripulantesSinMision();
+```
+
+### obtenerTripulantePorIdESA
+
+```java
+Tripulante obtenerTripulantePorIdESA(int identificadorESA) throws AgenciaEsaException;
+```
+
+Looks up a single crew member by their ESA identifier.
+
+<ResponseField name="identificadorESA" type="int" required>
+  The unique ESA identifier for the crew member (`Tripulante.identificadorEsa`).
+</ResponseField>
+
+**Returns:** The matching `Tripulante`, or `null` if no record is found.
+
+**Throws:** `AgenciaEsaException` with `ERROR_CONSULTA` on query failure.
+
+```java
+Tripulante tripulante = tripulanteDAO.obtenerTripulantePorIdESA(10042);
+if (tripulante != null) {
+    System.out.println(tripulante.getNombre() + " " + tripulante.getApellidos());
+}
+```
+
+### actualizarTripulantePorIdESA
+
+```java
+void actualizarTripulantePorIdESA(Tripulante tripulante) throws AgenciaEsaException;
+```
+
+Updates the record whose `identificadorEsa` matches the value in the supplied object.
+
+<ResponseField name="tripulante" type="Tripulante" required>
+  The `Tripulante` object with updated fields. `identificadorEsa` is used as the lookup key.
+</ResponseField>
+
+**Returns:** `void`.
+
+**Throws:** `AgenciaEsaException` with `ERROR_ACTUALIZACION` on update failure.
+
+```java
+tripulante.setNivelExperiencia(5);
+tripulanteDAO.actualizarTripulantePorIdESA(tripulante);
+```
+
+### insertarTripulante
+
+```java
+void insertarTripulante(Tripulante tripulante) throws AgenciaEsaException;
+```
+
+Inserts a new crew member record into the database.
+
+<ResponseField name="tripulante" type="Tripulante" required>
+  The fully populated `Tripulante` object to persist. The auto-generated primary key (if any) is implementation-defined.
+</ResponseField>
+
+**Returns:** `void`.
+
+**Throws:** `AgenciaEsaException` with `ERROR_INSERCION` on insert failure.
+
+```java
+Tripulante nuevo = new Tripulante();
+nuevo.setNombre("Ana");
+nuevo.setApellidos("García López");
+nuevo.setIdentificadorEsa(20099);
+nuevo.setNivelExperiencia(1);
+nuevo.setEspecialidad("Biología");
+nuevo.setFechaIngresoEsa(LocalDate.of(2024, 6, 15));
+tripulanteDAO.insertarTripulante(nuevo);
+```
+
+---
+
+## Marker interfaces
+
+The following DAO interfaces exist in the package but declare no methods. They serve as type-safe markers for their respective entities, enabling dependency injection or factory patterns that operate on the interface type.
+
+| Interface | Entity |
+|---|---|
+| `INaveDAO` | `Nave` |
+| `ICuerpoCelesteDAO` | `CuerpoCeleste` |
+
+---
+
+## Other DAO interfaces
+
+The following interfaces exist in the package. Their method signatures were not available in the provided source.
+
+| Interface | Entity |
+|---|---|
+| `IGeneradorPrincipalDAO` | `GeneradorPrincipal` |
+| `ITripulanteMisionDAO` | `TripulanteMision` |
+
+---
+
+## GestorConexionJDBC
+
+A utility class that provides JDBC `Connection` objects configured from `application.properties`.
+
+### obtenerConexion
+
+```java
+public static Connection obtenerConexion() throws SQLException
+```
+
+Reads the JDBC URL, username, and password from the application configuration file via `GestorFicheroConfiguracion.obtenerValor(String)` and returns an open `Connection`.
+
+**Returns:** An open `java.sql.Connection`.
+
+**Throws:** `SQLException` — if the driver cannot establish a connection.  
+**Throws:** `IllegalStateException` — if `jdbc.url` or `jdbc.usuario` are not set in `application.properties`.
+
+<Warning>
+  The caller is responsible for closing the returned `Connection`. Use try-with-resources to prevent connection leaks.
+</Warning>
+
+```java
+try (Connection conn = GestorConexionJDBC.obtenerConexion()) {
+    PreparedStatement ps = conn.prepareStatement("SELECT * FROM tripulante");
+    ResultSet rs = ps.executeQuery();
+    // ...
+} catch (SQLException e) {
+    throw new AgenciaEsaException(e, MisionDAOImpl.class, AgenciaEsaException.ERROR_GESTION_CONEXION);
+}
+```
+
+Required keys in `application.properties`:
+
+| Key | Description |
+|---|---|
+| `jdbc.url` | Full JDBC connection URL (e.g., `jdbc:mysql://localhost:3306/gemis`). |
+| `jdbc.usuario` | Database username. |
+| `jdbc.password` | Database password. |
+
+---
+
+## ConversorTiposDatosYFormatos
+
+A utility class for type conversion and date formatting.
+
+### convertirAFechaConFormato
+
+```java
+public static String convertirAFechaConFormato(LocalDate fecha, String patron)
+```
+
+Formats a `LocalDate` into a `String` using the supplied pattern.
+
+<ResponseField name="fecha" type="LocalDate" required>
+  The date to format.
+</ResponseField>
+
+<ResponseField name="patron" type="String" required>
+  A `DateTimeFormatter`-compatible pattern string (e.g., `"dd/MM/yyyy"`).
+</ResponseField>
+
+**Returns:** A formatted date `String`.
+
+```java
+String fechaFormateada = ConversorTiposDatosYFormatos.convertirAFechaConFormato(
+    mision.getFechaInicio(),
+    "dd/MM/yyyy"
+);
+System.out.println(fechaFormateada); // e.g. "01/03/2025"
+```

@@ -1,0 +1,116 @@
+---
+title: 'CSV export'
+description: 'How the application exports crew members without an active mission to a pipe-delimited CSV file.'
+---
+
+Menu option **1** triggers a CSV export that queries the database for all crew members (`Tripulante`) who are not currently assigned to any mission, then writes them to a flat file for downstream processing.
+
+The operation is implemented in `ProcesadorTripulantesCSV.almacenarTripulantesSinMisionEnFicheroCSV()`.
+
+## Processing steps
+
+<Steps>
+  <Step title="Read configuration">
+    At class initialisation time, `ProcesadorTripulantesCSV` reads three keys from `configuracion/aplicacion.properties`:
+
+    ```java
+    private static final String SEPARADOR_CSV =
+        GestorFicheroConfiguracion.obtenerValor("csv.separador");
+    private static final String CABECERA_CSV =
+        GestorFicheroConfiguracion.obtenerValor("csv.cabecera");
+    private String rutaFicheroCSV =
+        GestorFicheroConfiguracion.obtenerValor("ruta.fichero.csv");
+    ```
+
+    | Key | Default value |
+    |-----|---------------|
+    | `csv.separador` | `\|` |
+    | `csv.cabecera` | `num_tripulante\|nombre\|apellidos\|id_esa\|especialidad\|fecha_ingreso` |
+    | `ruta.fichero.csv` | `ficheros-datos/tripulantes_sinmision.csv` |
+  </Step>
+
+  <Step title="Open the output file">
+    A `BufferedWriter` is opened on the path resolved from `ruta.fichero.csv`. If the file already exists it is **overwritten**. If it cannot be created or written, an `IOException` is caught and logged to stdout — no `AgenciaEsaException` is re-thrown from the I/O block.
+
+    ```java
+    File ficheroCSV = new File(rutaFicheroCSV);
+    try (BufferedWriter writer = new BufferedWriter(new FileWriter(ficheroCSV))) {
+        // ...
+    } catch (IOException e) {
+        System.out.println("Error E/S: " + e);
+    }
+    ```
+  </Step>
+
+  <Step title="Write the header row">
+    The value of `csv.cabecera` is written as the first line, followed by a platform-native newline.
+
+    ```text
+    num_tripulante|nombre|apellidos|id_esa|especialidad|fecha_ingreso
+    ```
+  </Step>
+
+  <Step title="Query crew members without a mission">
+    `TripulanteDaoJDBC.obtenerTripulantesSinMision()` is called via the `ITripulanteDAO` interface. It returns a `List<Tripulante>` containing every crew member not linked to an active or scheduled mission.
+
+    ```java
+    ITripulanteDAO iTripulanteDAO = new TripulanteDaoJDBC();
+    List<Tripulante> listaTripulantesSinMision =
+        iTripulanteDAO.obtenerTripulantesSinMision();
+    ```
+  </Step>
+
+  <Step title="Write one data row per crew member">
+    For each `Tripulante` in the list, six fields are written in the order defined by `csv.cabecera`, separated by `csv.separador`:
+
+    ```java
+    writer.write(
+        tripulante.getNumeroTripulante()   + SEPARADOR_CSV +
+        tripulante.getNombre()             + SEPARADOR_CSV +
+        tripulante.getApellidos()          + SEPARADOR_CSV +
+        tripulante.getIdentificadorEsa()   + SEPARADOR_CSV +
+        tripulante.getEspecialidad()       + SEPARADOR_CSV +
+        tripulante.getFechaIngresoEsa()
+    );
+    writer.newLine();
+    ```
+  </Step>
+</Steps>
+
+## Output format
+
+The file is a pipe-delimited text file with a one-line header. There is no quoting of values and no escaping of the separator character within field values.
+
+```text
+num_tripulante|nombre|apellidos|id_esa|especialidad|fecha_ingreso
+1042|Carlos|Mendoza Ruiz|2044|Ingeniería de Sistemas|2031-03-15
+1078|Amara|Diallo|2078|Ciencias de la Vida|2033-07-22
+1095|Yuki|Tanaka|2095|Astrofísica|2034-01-10
+```
+
+## Exported fields
+
+| Column | Getter | Type | Notes |
+|--------|--------|------|-------|
+| `num_tripulante` | `getNumeroTripulante()` | int | Internal database sequence number |
+| `nombre` | `getNombre()` | String | Given name |
+| `apellidos` | `getApellidos()` | String | Family name(s) |
+| `id_esa` | `getIdentificadorEsa()` | int | ESA personnel identifier |
+| `especialidad` | `getEspecialidad()` | String | Technical speciality |
+| `fecha_ingreso` | `getFechaIngresoEsa()` | LocalDate | ISO-8601 date (yyyy-MM-dd) |
+
+## Output file location
+
+The file is written to the path specified by `ruta.fichero.csv` in `configuracion/aplicacion.properties`, resolved relative to the JVM working directory.
+
+Default location:
+
+```text
+ficheros-datos/tripulantes_sinmision.csv
+```
+
+The `ficheros-datos/` directory must exist before running the export. The application does not create it automatically.
+
+<Note>
+  Each run overwrites the previous file. If you need to retain historical exports, copy or rename the file before triggering the operation again.
+</Note>

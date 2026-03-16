@@ -1,0 +1,104 @@
+---
+title: "Architecture overview"
+description: "Layered architecture of the GEMIS Agencia ESA Java application, from user interaction down to the database."
+---
+
+GEMIS follows a classic layered architecture where each layer has a single, well-defined responsibility. The application is a console-driven Java program that connects to a MySQL database through JDBC.
+
+## Layers
+
+```mermaid
+flowchart TD
+    A["User / Console"] --> B["AplicacionAgenciaESA\n(Entry point & menu)"]
+    B --> C["Processors\n(ProcesadorTripulantesCSV, ProcesadorXMLMision)"]
+    B --> D["DAO interfaces\n(IMisionDAO, ITripulanteDAO, …)"]
+    C --> D
+    D --> E["DAO implementations\n(MisionDaoJDBC, TripulanteDaoJDBC, …)"]
+    E --> F["GestorConexionJDBC"]
+    F --> G[("MySQL database")]
+```
+
+### Execution flow
+
+1. `AplicacionAgenciaESA` starts, reads configuration via `GestorFicheroConfiguracion`, and presents the menu.
+2. The user selects an option. The main class delegates to a **processor** (for file I/O operations) or calls a **DAO** directly (for database queries/updates).
+3. The DAO implementation opens a JDBC connection through `GestorConexionJDBC`, executes SQL, maps rows to Value Objects, and returns the result.
+4. Results are either displayed in the console, written to a CSV file, or read from an XML file.
+
+## Packages
+
+<CardGroup cols={2}>
+  <Card title="vo" icon="database">
+    **Value Objects.** Plain Java classes that mirror database entities: `Mision`, `Tripulante`, `Nave`, `CuerpoCeleste`, `Base`, `GeneradorPrincipal`, and `TripulanteMision`. They carry data between layers with no business logic.
+  </Card>
+  <Card title="dao" icon="code">
+    **DAO interfaces.** `IBaseDAO` and entity-specific interfaces (`IMisionDAO`, `ITripulanteDAO`, etc.) declare the operations the application needs without binding to any storage technology.
+  </Card>
+  <Card title="dao/impl" icon="wrench">
+    **JDBC implementations.** `BaseDaoJDBC` provides shared connection-handling logic. Each entity implementation (`MisionDaoJDBC`, `TripulanteDaoJDBC`, etc.) extends it and fulfils one DAO interface using raw JDBC.
+  </Card>
+  <Card title="gestor" icon="settings">
+    **Infrastructure managers.** `GestorConexionJDBC` creates JDBC connections from configuration values. `GestorFicheroConfiguracion` reads `application.properties` and exposes key/value pairs to the rest of the application.
+  </Card>
+  <Card title="procesos" icon="file">
+    **File processors.** `ProcesadorTripulantesCSV` exports crew members without a mission to a CSV file. `ProcesadorXMLMision` reads mission data from an XML file. Both processors use DAOs internally.
+  </Card>
+  <Card title="util" icon="tool">
+    **Utilities.** `ConversorTiposDatosYFormatos` provides static helpers for type and format conversions shared across the application (e.g., date formatting, string parsing).
+  </Card>
+  <Card title="excepcion" icon="triangle-alert">
+    **Exceptions.** `AgenciaEsaException` is a checked exception that wraps lower-level errors and attaches a numeric error code and the originating class, making error diagnosis consistent across all layers.
+  </Card>
+  <Card title="(root)" icon="play">
+    **Entry point.** `AplicacionAgenciaESA` contains the `main` method. It wires up the menu loop, instantiates processors and DAOs, and handles top-level exception reporting.
+  </Card>
+</CardGroup>
+
+## Package structure
+
+<Tree>
+  <Tree.Folder name="src/main/java/eu/esa/gemis" defaultOpen>
+    <Tree.File name="AplicacionAgenciaESA.java" />
+    <Tree.Folder name="dao" defaultOpen>
+      <Tree.File name="IBaseDAO.java" />
+      <Tree.File name="ICuerpoCelesteDAO.java" />
+      <Tree.File name="IGeneradorPrincipalDAO.java" />
+      <Tree.File name="IMisionDAO.java" />
+      <Tree.File name="INaveDAO.java" />
+      <Tree.File name="ITripulanteDAO.java" />
+      <Tree.File name="ITripulanteMisionDAO.java" />
+      <Tree.Folder name="impl" defaultOpen>
+        <Tree.File name="BaseDaoJDBC.java" />
+        <Tree.File name="CuerpoCelesteDaoJDBC.java" />
+        <Tree.File name="GeneradorPrincipalDaoJDBC.java" />
+        <Tree.File name="MisionDaoJDBC.java" />
+        <Tree.File name="NaveDaoJDBC.java" />
+        <Tree.File name="TripulanteDaoJDBC.java" />
+        <Tree.File name="TripulanteMisionDaoJDBC.java" />
+      </Tree.Folder>
+    </Tree.Folder>
+    <Tree.Folder name="excepcion">
+      <Tree.File name="AgenciaEsaException.java" />
+    </Tree.Folder>
+    <Tree.Folder name="gestor">
+      <Tree.File name="GestorConexionJDBC.java" />
+      <Tree.File name="GestorFicheroConfiguracion.java" />
+    </Tree.Folder>
+    <Tree.Folder name="procesos">
+      <Tree.File name="ProcesadorTripulantesCSV.java" />
+      <Tree.File name="ProcesadorXMLMision.java" />
+    </Tree.Folder>
+    <Tree.Folder name="util">
+      <Tree.File name="ConversorTiposDatosYFormatos.java" />
+    </Tree.Folder>
+    <Tree.Folder name="vo">
+      <Tree.File name="Base.java" />
+      <Tree.File name="CuerpoCeleste.java" />
+      <Tree.File name="GeneradorPrincipal.java" />
+      <Tree.File name="Mision.java" />
+      <Tree.File name="Nave.java" />
+      <Tree.File name="Tripulante.java" />
+      <Tree.File name="TripulanteMision.java" />
+    </Tree.Folder>
+  </Tree.Folder>
+</Tree>

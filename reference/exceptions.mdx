@@ -1,0 +1,95 @@
+---
+title: 'Exception handling'
+description: 'Reference for AgenciaEsaException, the central checked exception used throughout GEMIS for typed error reporting.'
+keywords: ['exception', 'AgenciaEsaException', 'error codes', 'error handling']
+---
+
+## Overview
+
+`AgenciaEsaException` is a checked exception in the `eu.esa.gemis.excepcion` package. Every DAO and service method that can fail declares `throws AgenciaEsaException`, so callers are forced to handle or propagate errors explicitly.
+
+The exception carries two pieces of diagnostic context beyond the wrapped cause:
+
+- **`codigoError`** — an `int` constant identifying the category of failure (connection, query, insert, etc.).
+- **`claseOrigen`** — the `Class<?>` of the object that raised the exception, used to build a human-readable error message.
+
+## Constructor
+
+```java
+public AgenciaEsaException(Throwable error, Class<?> claseOrigen, int codError)
+```
+
+<ResponseField name="error" type="Throwable" required>
+  The underlying cause. Passed to `super(error)` so the original stack trace is preserved.
+</ResponseField>
+
+<ResponseField name="claseOrigen" type="Class<?>" required>
+  The class that detected the failure. Retrieve with `getClaseOrigen()`. Used in error messages via `Class.getName()`.
+</ResponseField>
+
+<ResponseField name="codError" type="int" required>
+  One of the `ERROR_*` constants defined on the class. Retrieve with `getCodigoError()`.
+</ResponseField>
+
+## Error code constants
+
+| Constant | Value | Description |
+|---|---|---|
+| `ERROR_GENERAL` | `0` | Unclassified or unexpected error. |
+| `ERROR_GESTION_CONEXION` | `1` | Failure while obtaining or managing a JDBC connection. |
+| `ERROR_CONSULTA` | `2` | Failure during a `SELECT` query. |
+| `ERROR_INSERCION` | `3` | Failure during an `INSERT` operation. |
+| `ERROR_ACTUALIZACION` | `4` | Failure during an `UPDATE` operation. |
+| `ERROR_BORRADO` | `5` | Failure during a `DELETE` operation. |
+
+## Fields and accessors
+
+| Field | Type | Getter | Setter |
+|---|---|---|---|
+| `codigoError` | `int` | `getCodigoError()` | `setCodigoError(int)` |
+| `claseOrigen` | `Class<?>` | `getClaseOrigen()` | `setClaseOrigen(Class<?>)` |
+
+## Throwing the exception
+
+Wrap the original `SQLException` (or any other `Throwable`) and pass the calling class and the appropriate error code:
+
+```java
+try {
+    Connection conn = GestorConexionJDBC.obtenerConexion();
+    // ... JDBC work ...
+} catch (SQLException e) {
+    throw new AgenciaEsaException(e, MisionDAOImpl.class, AgenciaEsaException.ERROR_CONSULTA);
+}
+```
+
+## Catching the exception
+
+The application entry point switches on `getCodigoError()` to produce a localized error message. The message format is:
+
+```
+Error en la clase %s al realizar una operación de %s
+```
+
+where the first `%s` is `e.getClaseOrigen().getName()` and the second is the human-readable operation name derived from the error code.
+
+```java
+catch (AgenciaEsaException e) {
+    String mensajeError = "Error en la clase %s al realizar una operación de %s";
+    String operacion = "Operación desconocida";
+    int codigoError = e.getCodigoError();
+    switch (codigoError) {
+        case AgenciaEsaException.ERROR_GESTION_CONEXION: operacion = "Gestión de Conexión"; break;
+        case AgenciaEsaException.ERROR_CONSULTA:         operacion = "Consulta";            break;
+        case AgenciaEsaException.ERROR_INSERCION:        operacion = "Inserción";           break;
+        case AgenciaEsaException.ERROR_BORRADO:          operacion = "Borrado";             break;
+        case AgenciaEsaException.ERROR_ACTUALIZACION:    operacion = "Actualización";       break;
+    }
+    mensajeError = String.format(mensajeError, e.getClaseOrigen().getName(), operacion);
+    System.out.println(mensajeError);
+    e.printStackTrace();
+}
+```
+
+<Note>
+  `ERROR_GENERAL` (`0`) is not mapped in the switch, so it falls through to "Operación desconocida". Use it only when no more specific code applies.
+</Note>

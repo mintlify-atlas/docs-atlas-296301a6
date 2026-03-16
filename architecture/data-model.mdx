@@ -1,0 +1,137 @@
+---
+title: "Data model"
+description: "Value Objects (VOs) used in GEMIS and their fields, Java types, and relationships."
+---
+
+All data exchanged between layers is carried by plain Java Value Objects located in the `vo` package. Each VO maps to a database table and contains only fields, getters, and setters — no business logic.
+
+## Entity relationships
+
+```mermaid
+erDiagram
+    MISION ||--|| NAVE : "tiene"
+    MISION ||--|| CUERPO_CELESTE : "destino"
+    TRIPULANTE_MISION }|--|| MISION : "pertenece a"
+    TRIPULANTE_MISION }|--|| TRIPULANTE : "es"
+    NAVE ||--o| BASE : "despega desde"
+    NAVE ||--o| GENERADOR_PRINCIPAL : "usa"
+```
+
+`Mision` is the central entity. It references a `Nave` (the spacecraft) and a `CuerpoCeleste` (the destination). The `TripulanteMision` join entity links `Tripulante` records to a specific `Mision`.
+
+## Value Objects
+
+### Mision
+
+Represents a space mission, including its spacecraft, destination, schedule, and budget.
+
+```java
+public class Mision {
+    private int identificador;
+    private String nombre;
+    private Nave nave;
+    private CuerpoCeleste cuerpoCeleste;
+    private LocalDate fechaInicio;
+    private LocalDate fechaFinEstimado;
+    private LocalDate fechaFin;
+    private String estado;
+    private String objetivoPrincipal;
+    private int presupuestoAsignado;
+}
+```
+
+| Field | Java type | Description |
+|---|---|---|
+| `identificador` | `int` | Primary key |
+| `nombre` | `String` | Mission name |
+| `nave` | `Nave` | Associated spacecraft (object reference) |
+| `cuerpoCeleste` | `CuerpoCeleste` | Destination celestial body (object reference) |
+| `fechaInicio` | `LocalDate` | Mission start date |
+| `fechaFinEstimado` | `LocalDate` | Estimated end date |
+| `fechaFin` | `LocalDate` | Actual end date |
+| `estado` | `String` | Current status (e.g., active, completed) |
+| `objetivoPrincipal` | `String` | Primary mission objective |
+| `presupuestoAsignado` | `int` | Assigned budget |
+
+### Tripulante
+
+Represents an ESA crew member.
+
+```java
+public class Tripulante {
+    private int numeroTripulante;
+    private String nombre;
+    private String apellidos;
+    private int identificadorEsa;
+    private int nivelExperiencia;
+    private String especialidad;
+    private LocalDate fechaIngresoEsa;
+}
+```
+
+| Field | Java type | Description |
+|---|---|---|
+| `numeroTripulante` | `int` | Internal crew member number (primary key) |
+| `nombre` | `String` | First name |
+| `apellidos` | `String` | Surname(s) |
+| `identificadorEsa` | `int` | ESA identifier |
+| `nivelExperiencia` | `int` | Experience level |
+| `especialidad` | `String` | Area of specialisation |
+| `fechaIngresoEsa` | `LocalDate` | ESA join date |
+
+### Nave
+
+Represents a spacecraft.
+
+| Field | Java type | Description |
+|---|---|---|
+| `codigo` | `String` | Spacecraft code (primary key) |
+| `capacidadTripulacion` | `int` | Maximum crew capacity |
+
+### CuerpoCeleste
+
+Represents a celestial body that can be a mission destination.
+
+| Field | Java type | Description |
+|---|---|---|
+| `nombre` | `String` | Name of the celestial body |
+| `tipo` | `String` | Type (e.g., planet, moon, asteroid) |
+
+### Base
+
+Represents a launch or operations base.
+
+<Note>
+  The full field list for `Base` is inferred from the class name and project context. Refer to `Base.java` for the authoritative definition.
+</Note>
+
+### GeneradorPrincipal
+
+Represents the primary power generator of a spacecraft.
+
+<Note>
+  The full field list for `GeneradorPrincipal` is inferred from the class name and project context. Refer to `GeneradorPrincipal.java` for the authoritative definition.
+</Note>
+
+### TripulanteMision
+
+Join entity that records the assignment of a `Tripulante` to a `Mision`. It resolves the many-to-many relationship between crew members and missions.
+
+| Field | Java type | Description |
+|---|---|---|
+| `mision` | `Mision` | The mission (object reference) |
+| `tripulante` | `Tripulante` | The crew member (object reference) |
+
+<Note>
+  Additional fields (e.g., role within the mission, assignment dates) may be present in `TripulanteMision.java`. Refer to the source for the full definition.
+</Note>
+
+## Object relationships in Mision
+
+`Mision` embeds its related entities as object references rather than raw foreign-key integers. This means that when a `MisionDaoJDBC` query returns a `Mision`, the `nave` and `cuerpoCeleste` fields are fully populated VO instances:
+
+```java
+Mision m = new Mision();
+m.setNave(new Nave());            // populated from the nave table
+m.setCuerpoCeleste(new CuerpoCeleste()); // populated from the cuerpo_celeste table
+```

@@ -1,0 +1,77 @@
+---
+title: Introduction
+description: GEMIS — Sistema de Gestión de Misiones Espaciales de la ESA
+---
+
+# Agencia ESA — GEMIS
+
+**GEMIS** (Gestión de Misiones Espaciales) is a Java console application that provides data access management for the European Space Agency. It manages missions, crew members, spacecraft, and celestial bodies through a relational MySQL database, with support for CSV export and XML-driven operations processing.
+
+<Info>
+  This application was developed as a 2.º DAM (Desarrollo de Aplicaciones Multiplataforma) exam project at IES Virgen de la Paloma.
+</Info>
+
+## What GEMIS does
+
+GEMIS provides three core operations that can be selected from an interactive console menu:
+
+<CardGroup cols={3}>
+  <Card title="CSV Export" icon="file-csv" href="/guides/csv-export">
+    Export all crew members without assigned missions to a pipe-delimited CSV file.
+  </Card>
+  <Card title="XML Import" icon="file-code" href="/guides/xml-import">
+    Process an ESA operations XML file to update missions and upsert crew records.
+  </Card>
+  <Card title="Mission Query" icon="magnifying-glass" href="/guides/querying-missions">
+    Retrieve and print all missions started in a given year with formatted output.
+  </Card>
+</CardGroup>
+
+## Technical stack
+
+| Layer | Technology |
+|---|---|
+| Language | Java 24 |
+| Build tool | Apache Maven |
+| Database | MySQL (via JDBC) |
+| JDBC driver | `mysql-connector-j` 9.5.0 |
+| XML parsing | Jackson `jackson-dataformat-xml` 3.0.1 |
+| Configuration | `.properties` file |
+
+## Project structure
+
+```
+AgenciaESA/
+├── configuracion/
+│   └── aplicacion.properties       # Database and file path configuration
+├── ficheros-datos/
+│   ├── operaciones_esa.xml         # XML input for mission operations
+│   └── tripulantes_sinmision.csv   # CSV output for unassigned crew
+├── src/main/java/eu/esa/gemis/
+│   ├── AplicacionAgenciaESA.java   # Main entry point with menu
+│   ├── dao/                        # DAO interfaces
+│   │   └── impl/                   # JDBC implementations
+│   ├── excepcion/                  # Custom exception class
+│   ├── gestor/                     # JDBC connection & config managers
+│   ├── procesos/                   # CSV and XML processors
+│   ├── util/                       # Data conversion utilities
+│   └── vo/                         # Value Objects (domain model)
+└── pom.xml
+```
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Set up the project and run it for the first time
+  </Card>
+  <Card title="Architecture overview" icon="sitemap" href="/architecture/overview">
+    Understand the layered architecture and package structure
+  </Card>
+  <Card title="Configuration guide" icon="sliders" href="/guides/configuration">
+    Configure the database connection and file paths
+  </Card>
+  <Card title="DAO reference" icon="database" href="/reference/dao-interfaces">
+    Explore the full DAO interface API surface
+  </Card>
+</CardGroup>

@@ -1,0 +1,137 @@
+---
+title: "DAO pattern"
+description: "How the Data Access Object pattern is implemented in GEMIS, including interface/implementation separation and JDBC connection management."
+---
+
+GEMIS uses the **Data Access Object (DAO)** pattern to isolate all database access behind stable Java interfaces. Business logic and processors interact only with interfaces; the JDBC implementations are hidden behind them.
+
+## Interface / implementation separation
+
+Every entity has a matching pair:
+
+| Interface | Implementation |
+|---|---|
+| `IBaseDAO` | `BaseDaoJDBC` |
+| `ICuerpoCelesteDAO` | `CuerpoCelesteDaoJDBC` |
+| `IGeneradorPrincipalDAO` | `GeneradorPrincipalDaoJDBC` |
+| `IMisionDAO` | `MisionDaoJDBC` |
+| `INaveDAO` | `NaveDaoJDBC` |
+| `ITripulanteDAO` | `TripulanteDaoJDBC` |
+| `ITripulanteMisionDAO` | `TripulanteMisionDaoJDBC` |
+
+`BaseDaoJDBC` is the common parent for all implementations. It provides shared infrastructure such as obtaining connections and handling `AgenciaEsaException` wrapping, so individual DAO classes stay focused on their own SQL.
+
+## DAO interfaces
+
+### IMisionDAO
+
+```java
+public interface IMisionDAO {
+    List<Mision> obtenerMisionesIniciadasEnAnyo(int anyo) throws AgenciaEsaException;
+    void actualizarMisionPorNaveCuerpoFecha(Mision mision) throws AgenciaEsaException;
+}
+```
+
+### ITripulanteDAO
+
+```java
+public interface ITripulanteDAO {
+    List<Tripulante> obtenerTripulantesSinMision() throws AgenciaEsaException;
+    Tripulante obtenerTripulantePorIdESA(int identificadorESA) throws AgenciaEsaException;
+    void actualizarTripulantePorIdESA(Tripulante tripulante) throws AgenciaEsaException;
+    void insertarTripulante(Tripulante tripulante) throws AgenciaEsaException;
+}
+```
+
+## Connection management
+
+`GestorConexionJDBC` is the single place where JDBC connections are created. It reads the three required properties from `application.properties` via `GestorFicheroConfiguracion` and delegates to `DriverManager`:
+
+```java
+public class GestorConexionJDBC {
+    public static Connection obtenerConexion() throws SQLException {
+        String url     = GestorFicheroConfiguracion.obtenerValor("jdbc.url");
+        String usuario = GestorFicheroConfiguracion.obtenerValor("jdbc.usuario");
+        String password = GestorFicheroConfiguracion.obtenerValor("jdbc.password");
+        if (url == null || usuario == null) {
+            throw new IllegalStateException(
+                "Propiedades JDBC no configuradas correctamente en application.properties");
+        }
+        return DriverManager.getConnection(url, usuario, password);
+    }
+}
+```
+
+Each DAO implementation calls `GestorConexionJDBC.obtenerConexion()` when it needs to execute a statement, and closes the connection (or uses try-with-resources) when done.
+
+## Using a DAO — real example
+
+The following code is taken from `ProcesadorTripulantesCSV`, which exports all crew members without a mission to a CSV file:
+
+```java
+ITripulanteDAO iTripulanteDAO = new TripulanteDaoJDBC();
+List<Tripulante> listaTripulantesSinMision = iTripulanteDAO.obtenerTripulantesSinMision();
+for (Tripulante tripulante : listaTripulantesSinMision) {
+    writer.write(
+        tripulante.getNumeroTripulante() + SEPARADOR_CSV +
+        tripulante.getNombre()           + SEPARADOR_CSV +
+        tripulante.getApellidos()        + SEPARADOR_CSV +
+        tripulante.getIdentificadorEsa() + SEPARADOR_CSV +
+        tripulante.getEspecialidad()     + SEPARADOR_CSV +
+        tripulante.getFechaIngresoEsa()
+    );
+    writer.newLine();
+}
+```
+
+The caller holds a reference to the `ITripulanteDAO` interface; the concrete class `TripulanteDaoJDBC` is only named at instantiation time. Replacing the implementation (for example with an in-memory stub for testing) requires changing only that single `new` expression.
+
+## How a database operation flows
+
+<Steps>
+  <Step title="Caller instantiates the DAO">
+    The processor or main class creates a DAO through its interface type:
+
+    ```java
+    ITripulanteDAO dao = new TripulanteDaoJDBC();
+    ```
+  </Step>
+  <Step title="DAO requests a connection">
+    Inside `TripulanteDaoJDBC`, the method calls `GestorConexionJDBC.obtenerConexion()`, which reads `jdbc.url`, `jdbc.usuario`, and `jdbc.password` from `application.properties` and returns a live `java.sql.Connection`.
+  </Step>
+  <Step title="SQL is prepared and executed">
+    The DAO creates a `PreparedStatement`, binds any parameters (e.g., the ESA identifier), and calls `executeQuery()` or `executeUpdate()`.
+  </Step>
+  <Step title="ResultSet is mapped to Value Objects">
+    Each row from the `ResultSet` is read and used to populate a VO (e.g., `Tripulante`). Related entities such as `Nave` or `CuerpoCeleste` are populated as nested objects where the interface contract requires them.
+  </Step>
+  <Step title="Resources are closed">
+    The `Connection`, `PreparedStatement`, and `ResultSet` are closed, typically via try-with-resources, to avoid connection leaks.
+  </Step>
+  <Step title="Result is returned to the caller">
+    The method returns a `List` of VOs (for queries) or `void` (for inserts/updates). Any `SQLException` caught along the way is wrapped in `AgenciaEsaException` with the appropriate error code before being re-thrown.
+  </Step>
+</Steps>
+
+## Error handling
+
+`AgenciaEsaException` standardises how database errors are reported. Every DAO method declares `throws AgenciaEsaException`; raw `SQLException` is never allowed to propagate to the calling layer.
+
+```java
+public class AgenciaEsaException extends Exception {
+    public static final int ERROR_GENERAL          = 0;
+    public static final int ERROR_GESTION_CONEXION = 1;
+    public static final int ERROR_CONSULTA         = 2;
+    public static final int ERROR_INSERCION        = 3;
+    public static final int ERROR_ACTUALIZACION    = 4;
+    public static final int ERROR_BORRADO          = 5;
+
+    public AgenciaEsaException(Throwable error, Class<?> claseOrigen, int codError) {
+        super(error);
+        this.claseOrigen = claseOrigen;
+        this.codigoError = codError;
+    }
+}
+```
+
+The `codigoError` constant indicates what kind of operation failed, and `claseOrigen` identifies which DAO class threw the exception, simplifying log analysis.

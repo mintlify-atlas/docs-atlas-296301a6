@@ -1,0 +1,88 @@
+---
+title: 'Querying missions'
+description: 'How the application retrieves and displays missions that started in a given year.'
+---
+
+Menu option **3** prompts the user for a year, queries the database for all missions that started in that year, and prints a summary line for each result.
+
+## User flow
+
+1. The application prompts: enter the year to query.
+2. `IMisionDAO.obtenerMisionesIniciadasEnAnyo(int anyo)` is called with the supplied year.
+3. For each `Mision` returned, a formatted summary string is printed to stdout.
+
+## DAO interface
+
+```java
+/**
+ * Returns all missions whose start date falls within the given calendar year.
+ *
+ * @param anyo the four-digit year (e.g. 2034)
+ * @return list of Mision objects, empty if none found
+ * @throws AgenciaEsaException on database error
+ */
+List<Mision> obtenerMisionesIniciadasEnAnyo(int anyo) throws AgenciaEsaException;
+```
+
+The concrete implementation is `MisionDaoJDBC`, accessed through the `IMisionDAO` interface.
+
+## Output format
+
+Each mission is printed using `String.format()` with the following template:
+
+```java
+String textoImprimir =
+    "La misión %s comenzó el %s con destino a %s (%s) "
+    + "utilizando la nave %s con capacidad para %d tripulantes.";
+
+textoImprimir = String.format(
+    textoImprimir,
+    mision.getNombre(),
+    fechaFormateada,
+    mision.getCuerpoCeleste().getNombre(),
+    mision.getCuerpoCeleste().getTipo(),
+    mision.getNave().getCodigo(),
+    mision.getNave().getCapacidadTripulacion()
+);
+```
+
+### Format placeholders
+
+| Placeholder | Source | Example |
+|-------------|--------|---------|
+| `%s` — mission name | `Mision.getNombre()` | `Reabastecimiento Ares I` |
+| `%s` — start date | `fechaFormateada` (dd/MM/yyyy) | `02/04/2034` |
+| `%s` — celestial body name | `CuerpoCeleste.getNombre()` | `Marte` |
+| `%s` — celestial body type | `CuerpoCeleste.getTipo()` | `Planeta` |
+| `%s` — spacecraft code | `Nave.getCodigo()` | `ESA-TRANS-02` |
+| `%d` — crew capacity | `Nave.getCapacidadTripulacion()` | `6` |
+
+### Sample output
+
+```text
+La misión Reabastecimiento Ares I comenzó el 02/04/2034 con destino a Marte (Planeta) utilizando la nave ESA-TRANS-02 con capacidad para 6 tripulantes.
+```
+
+## Date formatting
+
+The start date is formatted before being passed to `String.format()` using `ConversorTiposDatosYFormatos.convertirAFechaConFormato()`:
+
+```java
+String fechaFormateada = ConversorTiposDatosYFormatos.convertirAFechaConFormato(
+    mision.getFechaInicio(),
+    "dd/MM/yyyy"
+);
+```
+
+The pattern `dd/MM/yyyy` produces two-digit day and month with a four-digit year, separated by forward slashes — for example, `02/04/2034` for 2 April 2034.
+
+`Mision.getFechaInicio()` returns a `LocalDate`. The converter handles the `LocalDate`-to-`String` transformation; no manual date arithmetic is required in the calling code.
+
+## Domain objects used
+
+`Mision` aggregates two related objects that are required for the output line to render correctly:
+
+- **`CuerpoCeleste`** — must have `nombre` (e.g. `Marte`) and `tipo` (e.g. `Planeta`) populated by the DAO query.
+- **`Nave`** — must have `codigo` (e.g. `ESA-TRANS-02`) and `capacidadTripulacion` (integer) populated by the DAO query.
+
+If either associated object is `null` or its required fields are not loaded, a `NullPointerException` will be thrown when building the output string.

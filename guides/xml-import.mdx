@@ -1,0 +1,196 @@
+---
+title: 'XML import'
+description: 'How the application reads operaciones_esa.xml and updates missions and crew members in the database.'
+---
+
+Menu option **2** reads an XML operations file produced by ESA mission control and applies its contents to the database. The operation is implemented in `ProcesadorXMLMision.procesarFicheroXMLMisiones()`.
+
+The XML file is parsed with Jackson's `XmlMapper`, which maps XML nodes to `JsonNode` objects for field-by-field extraction.
+
+## XML file structure
+
+The root element is `<operacionesESA>` with document-level metadata attributes. It contains a single `<misiones>` block holding one or more `<mision>` elements. Each mission has a `<tripulacion>` block with one or more `<tripulante>` elements.
+
+A new crew member can be embedded directly inside a `<tripulante>` node using the optional `<nuevo_tripulante>` child element.
+
+```xml
+<operacionesESA fecha_generacion="2040-11-12"
+                centro_control_origen="ESOC Darmstadt"
+                version_xml="3.0"
+                md5="F1C92A88E23DF00A44AB9FF9982DE0AC">
+    <misiones>
+        <mision>
+            <nombre>Reabastecimiento Ares I</nombre>
+            <cod_nave>ESA-TRANS-02</cod_nave>
+            <cuerpo_celeste>Marte</cuerpo_celeste>
+            <fecha_inicio>2034-04-02</fecha_inicio>
+            <fecha_fin_estimada>2034-04-25</fecha_fin_estimada>
+            <estado>En curso</estado>
+            <objetivo>Entrega ampliada de repuestos en Base Ares</objetivo>
+            <presupuesto>18950000</presupuesto>
+            <tripulacion>
+                <tripulante ident_esa="2001">
+                    <rol>Piloto</rol>
+                    <nivel_estres>2</nivel_estres>
+                </tripulante>
+                <tripulante ident_esa="2101">
+                    <rol>Ingeniero</rol>
+                    <nivel_estres>2</nivel_estres>
+                    <nuevo_tripulante>
+                        <nombre>Elena</nombre>
+                        <apellidos>Markovic</apellidos>
+                        <pais>Serbia</pais>
+                        <nivel_experiencia>4</nivel_experiencia>
+                        <especialidad>Robótica Criogénica</especialidad>
+                    </nuevo_tripulante>
+                </tripulante>
+            </tripulacion>
+        </mision>
+    </misiones>
+</operacionesESA>
+```
+
+## XML element reference
+
+### `<mision>` fields
+
+| Element | Maps to | Type |
+|---------|---------|------|
+| `<nombre>` | `Mision.nombre` | String |
+| `<cod_nave>` | `Nave.codigo` | String |
+| `<cuerpo_celeste>` | `CuerpoCeleste.nombre` | String |
+| `<fecha_inicio>` | `Mision.fechaInicio` | LocalDate (ISO-8601) |
+| `<fecha_fin_estimada>` | `Mision.fechaFinEstimado` | LocalDate (ISO-8601) |
+| `<estado>` | `Mision.estado` | String |
+| `<objetivo>` | `Mision.objetivoPrincipal` | String |
+| `<presupuesto>` | `Mision.presupuestoAsignado` | int |
+
+### `<tripulante>` fields
+
+| Attribute / Element | Maps to | Type |
+|---------------------|---------|------|
+| `ident_esa` (attribute) | `identificadorEsa` | int |
+| `<nuevo_tripulante>` (optional child) | triggers upsert | — |
+
+### `<nuevo_tripulante>` fields
+
+| Element | Maps to | Type |
+|---------|---------|------|
+| `<nombre>` | `Tripulante.nombre` | String |
+| `<apellidos>` | `Tripulante.apellidos` | String |
+| `<nivel_experiencia>` | `Tripulante.nivelExperiencia` | int |
+| `<especialidad>` | `Tripulante.especialidad` | String |
+
+## Processing flow
+
+`procesarFicheroXMLMisiones()` uses a **two-pass approach**: all missions are processed first, then all crew members. This ensures mission records exist in the database before crew assignments are resolved.
+
+<Steps>
+  <Step title="Load and parse the XML file">
+    The file path is read from `ruta.fichero.xml` in `configuracion/aplicacion.properties`. Jackson's `XmlMapper` parses the document into a `JsonNode` tree.
+
+    ```java
+    File ficheroXML = new File(rutaFicheroXML);
+    ObjectMapper mapeadorXML = new XmlMapper();
+    JsonNode nodoOperaciones = mapeadorXML.readTree(ficheroXML);
+    JsonNode listaMisiones = nodoOperaciones.get("misiones").get("mision");
+    ```
+  </Step>
+
+  <Step title="Pass 1 — process all missions">
+    Each `<mision>` node is passed to `realizarTratamientoNodoMision()`. The method constructs a `Mision` object with its associated `CuerpoCeleste` and `Nave`, then delegates to `IMisionDAO.actualizarMisionPorNaveCuerpoFecha()` to persist the update.
+
+    ```java
+    for (JsonNode nodoMision : listaMisiones) {
+        realizarTratamientoNodoMision(nodoMision);
+    }
+    ```
+
+    Inside `realizarTratamientoNodoMision`:
+
+    ```java
+    Mision mision = new Mision();
+    mision.setNombre(nodoMision.get("nombre").asString());
+    mision.setFechaInicio(LocalDate.parse(nodoMision.get("fecha_inicio").asString()));
+    mision.setFechaFinEstimado(LocalDate.parse(nodoMision.get("fecha_fin_estimada").asString()));
+    mision.setObjetivoPrincipal(nodoMision.get("objetivo").asString());
+    mision.setPresupuestoAsignado(Integer.parseInt(nodoMision.get("presupuesto").asString()));
+    mision.setEstado(nodoMision.get("estado").asString());
+
+    CuerpoCeleste cuerpoCeleste = new CuerpoCeleste();
+    cuerpoCeleste.setNombre(nodoMision.get("cuerpo_celeste").asString());
+    mision.setCuerpoCeleste(cuerpoCeleste);
+
+    Nave nave = new Nave();
+    nave.setCodigo(nodoMision.get("cod_nave").asString());
+    mision.setNave(nave);
+
+    IMisionDAO iMisionDAO = new MisionDaoJDBC();
+    iMisionDAO.actualizarMisionPorNaveCuerpoFecha(mision);
+    ```
+  </Step>
+
+  <Step title="Pass 2 — process all crew members">
+    The outer loop iterates over missions again; for each mission, the inner loop iterates over its `<tripulante>` nodes.
+
+    ```java
+    for (JsonNode nodoMision : listaMisiones) {
+        JsonNode nodoTripulacion = nodoMision.get("tripulacion");
+        JsonNode listaTripulantes = nodoTripulacion.get("tripulante");
+        for (JsonNode nodoTripulante : listaTripulantes) {
+            realizarTratamientoNodoTripulante(nodoTripulante);
+        }
+    }
+    ```
+  </Step>
+
+  <Step title="Crew upsert logic">
+    `realizarTratamientoNodoTripulante()` only acts when a `<nuevo_tripulante>` child element is present. If absent, the crew member record is left unchanged.
+
+    When `<nuevo_tripulante>` is present:
+
+    1. A `Tripulante` is built from the XML data.
+    2. `ITripulanteDAO.obtenerTripulantePorIdESA(identificadorESA)` queries the database.
+    3. **If found** — the XML values are discarded and the existing DB values are restored on the object, then `actualizarTripulantePorIdESA()` is called.
+    4. **If not found** — `fechaIngresoEsa` is set to today (`LocalDate.now()`) and `insertarTripulante()` is called.
+
+    ```java
+    int identificadorESA = nodoTripulante.get("ident_esa").asInt();
+    JsonNode nodoNuevoTripulante = nodoTripulante.get("nuevo_tripulante");
+    if (nodoNuevoTripulante != null) {
+        Tripulante tripulante = new Tripulante();
+        // ... populate from XML ...
+
+        Tripulante tripulanteBBDD =
+            iTripulanteDAO.obtenerTripulantePorIdESA(identificadorESA);
+
+        if (tripulanteBBDD != null) {
+            // Overwrite XML values with authoritative DB values, then update
+            tripulante.setIdentificadorEsa(tripulanteBBDD.getIdentificadorEsa());
+            tripulante.setNombre(tripulanteBBDD.getNombre());
+            // ...
+            iTripulanteDAO.actualizarTripulantePorIdESA(tripulante);
+        } else {
+            tripulante.setFechaIngresoEsa(LocalDate.now());
+            iTripulanteDAO.insertarTripulante(tripulante);
+        }
+    }
+    ```
+
+    <Note>
+      The upsert logic for an **existing** crew member reloads all fields from the database before calling the update method. The `<nuevo_tripulante>` data (name, surname, experience level, speciality) does not overwrite the stored values — the XML effectively triggers the update call without changing the content.
+    </Note>
+  </Step>
+</Steps>
+
+## File location
+
+The XML file path is read from `ruta.fichero.xml` in `configuracion/aplicacion.properties`.
+
+Default location:
+
+```text
+ficheros-datos/operaciones_esa.xml
+```
+
+The file must exist and be valid XML before running menu option 2. If the file is missing or malformed, Jackson will throw an exception that propagates as `AgenciaEsaException`.

@@ -1,0 +1,110 @@
+---
+title: 'Value objects'
+description: 'Reference for all value object (VO) classes in the eu.esa.gemis.vo package used to transfer data between layers.'
+keywords: ['value objects', 'VO', 'Tripulante', 'Mision', 'Nave', 'CuerpoCeleste', 'data model']
+---
+
+## Overview
+
+Value objects in the `eu.esa.gemis.vo` package are plain Java beans that carry data between the DAO, service, and presentation layers. They have no business logic — only private fields with public getters and setters.
+
+---
+
+## Tripulante
+
+Represents a crew member (astronaut) registered with the ESA agency.
+
+### Fields
+
+| Field | Type | Getter | Setter |
+|---|---|---|---|
+| `numeroTripulante` | `int` | `getNumeroTripulante()` | `setNumeroTripulante(int)` |
+| `nombre` | `String` | `getNombre()` | `setNombre(String)` |
+| `apellidos` | `String` | `getApellidos()` | `setApellidos(String)` |
+| `identificadorEsa` | `int` | `getIdentificadorEsa()` | `setIdentificadorEsa(int)` |
+| `nivelExperiencia` | `int` | `getNivelExperiencia()` | `setNivelExperiencia(int)` |
+| `especialidad` | `String` | `getEspecialidad()` | `setEspecialidad(String)` |
+| `fechaIngresoEsa` | `LocalDate` | `getFechaIngresoEsa()` | `setFechaIngresoEsa(LocalDate)` |
+
+### toString format
+
+```
+Tripulante [numeroTripulante=..., nombre=..., apellidos=..., identificadorEsa=..., nivelExperiencia=..., especialidad=..., fechaIngresoEsa=...]
+```
+
+---
+
+## Mision
+
+Represents a space mission, including its spacecraft, target celestial body, dates, status, and budget.
+
+### Fields
+
+| Field | Type | Getter | Setter |
+|---|---|---|---|
+| `identificador` | `int` | `getIdentificador()` | `setIdentificador(int)` |
+| `nombre` | `String` | `getNombre()` | `setNombre(String)` |
+| `nave` | `Nave` | `getNave()` | `setNave(Nave)` |
+| `cuerpoCeleste` | `CuerpoCeleste` | `getCuerpoCeleste()` | `setCuerpoCeleste(CuerpoCeleste)` |
+| `fechaInicio` | `LocalDate` | `getFechaInicio()` | `setFechaInicio(LocalDate)` |
+| `fechaFinEstimado` | `LocalDate` | `getFechaFinEstimado()` | `setFechaFinEstimado(LocalDate)` |
+| `fechaFin` | `LocalDate` | `getFechaFin()` | `setFechaFin(LocalDate)` |
+| `estado` | `String` | `getEstado()` | `setEstado(String)` |
+| `objetivoPrincipal` | `String` | `getObjetivoPrincipal()` | `setObjetivoPrincipal(String)` |
+| `presupuestoAsignado` | `int` | `getPresupuestoAsignado()` | `setPresupuestoAsignado(int)` |
+
+### toString format
+
+```
+Mision [identificador=..., nombre=..., nave=..., cuerpoCeleste=..., fechaInicio=..., fechaFinEstimado=..., fechaFin=..., estado=..., objetivoPrincipal=..., presupuestoAsignado=...]
+```
+
+---
+
+## Nave
+
+Represents a spacecraft assigned to a mission.
+
+<Note>
+  The full source for `Nave.java` was not available. The fields below are inferred from usage in the application layer.
+</Note>
+
+| Field | Type | Inferred from |
+|---|---|---|
+| `codigo` | `String` | `mision.getNave().getCodigo()` |
+| `capacidadTripulacion` | `int` | `mision.getNave().getCapacidadTripulacion()` |
+
+---
+
+## CuerpoCeleste
+
+Represents a celestial body (planet, moon, asteroid, etc.) that is the target of a mission.
+
+<Note>
+  The full source for `CuerpoCeleste.java` was not available. The fields below are inferred from usage in the application layer.
+</Note>
+
+| Field | Type | Inferred from |
+|---|---|---|
+| `nombre` | `String` | `mision.getCuerpoCeleste().getNombre()` |
+| `tipo` | `String` | `mision.getCuerpoCeleste().getTipo()` |
+
+---
+
+## Other value objects
+
+The following classes exist in the `eu.esa.gemis.vo` package. Their full field definitions were not available in the provided source.
+
+<AccordionGroup>
+  <Accordion title="Base">
+    Likely a base or abstract class shared by other VOs. May provide common fields (such as a primary key) or enforce a common contract across the object hierarchy. Confirmed to exist in the package.
+  </Accordion>
+
+  <Accordion title="GeneradorPrincipal">
+    Represents a spacecraft's primary power generator. Exists as a standalone entity in the data model, with a corresponding DAO interface (`IGeneradorPrincipalDAO`). Exact fields are not shown in the available source.
+  </Accordion>
+
+  <Accordion title="TripulanteMision">
+    A join entity that links a `Tripulante` to a `Mision`. Represents the assignment of a crew member to a specific mission. Exists as a standalone entity with a corresponding DAO interface (`ITripulanteMisionDAO`). Exact fields are not shown in the available source.
+  </Accordion>
+</AccordionGroup>

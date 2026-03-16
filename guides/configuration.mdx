@@ -1,0 +1,132 @@
+---
+title: 'Configuration'
+description: 'All configuration keys used by the GEMIS application, defined in aplicacion.properties.'
+---
+
+The application reads its runtime settings from a single properties file located at:
+
+```text
+configuracion/aplicacion.properties
+```
+
+This path is resolved relative to the project working directory. The file is loaded by `GestorFicheroConfiguracion`, which exposes a static method for reading individual keys:
+
+```java
+String value = GestorFicheroConfiguracion.obtenerValor("key.name");
+```
+
+## Full properties file
+
+```properties
+# Configuración de la aplicación AgenciaESA
+# JDBC MySQL
+jdbc.url=jdbc:mysql://192.168.1.36:3306/agencia_esa_xxx
+jdbc.usuario=root
+jdbc.password=mysql_123
+
+# Fichero CSV
+ruta.fichero.csv=ficheros-datos/tripulantes_sinmision.csv
+csv.cabecera=num_tripulante|nombre|apellidos|id_esa|especialidad|fecha_ingreso
+csv.separador=|
+
+# Fichero XML Lectura
+ruta.fichero.xml=ficheros-datos/operaciones_esa.xml
+```
+
+## Configuration keys
+
+### Database (JDBC)
+
+<ParamField path="jdbc.url" type="string" required>
+  Full JDBC connection URL for the MySQL database.
+
+  Format: `jdbc:mysql://<host>:<port>/<database>`
+
+  Example: `jdbc:mysql://192.168.1.36:3306/agencia_esa_xxx`
+</ParamField>
+
+<ParamField path="jdbc.usuario" type="string" required>
+  MySQL username used to authenticate the database connection.
+
+  Used by `GestorConexionJDBC.obtenerConexion()`. If this value is absent, an `IllegalStateException` is thrown before any connection attempt.
+</ParamField>
+
+<ParamField path="jdbc.password" type="string" required>
+  MySQL password for the configured user.
+
+  Used together with `jdbc.usuario` in the `DriverManager.getConnection()` call.
+</ParamField>
+
+### CSV export
+
+<ParamField path="ruta.fichero.csv" type="string" required>
+  Relative path (from the working directory) to the CSV output file written during the export operation.
+
+  Example: `ficheros-datos/tripulantes_sinmision.csv`
+
+  The parent directory must exist before the export runs; the application does not create it automatically.
+</ParamField>
+
+<ParamField path="csv.cabecera" type="string" required>
+  Pipe-delimited header row written as the first line of the CSV file.
+
+  Default: `num_tripulante|nombre|apellidos|id_esa|especialidad|fecha_ingreso`
+
+  The column order here must match the order in which `ProcesadorTripulantesCSV` writes each `Tripulante` record.
+</ParamField>
+
+<ParamField path="csv.separador" type="string" required>
+  Field delimiter character used between values in each CSV data row.
+
+  Default: `|` (pipe)
+
+  Both the header (`csv.cabecera`) and every data row use this separator, so changing it here changes the entire file format.
+</ParamField>
+
+### XML import
+
+<ParamField path="ruta.fichero.xml" type="string" required>
+  Relative path (from the working directory) to the XML file read during the import operation.
+
+  Example: `ficheros-datos/operaciones_esa.xml`
+
+  The file must exist and be readable before running menu option 2. See [XML import](/guides/xml-import) for the expected document structure.
+</ParamField>
+
+## Path resolution
+
+All file paths in `aplicacion.properties` are **relative to the project working directory** — the directory from which the JVM process is launched, not the location of the properties file itself.
+
+For a typical Maven/IDE launch from the project root:
+
+```text
+project-root/
+├── configuracion/
+│   └── aplicacion.properties
+└── ficheros-datos/
+    ├── tripulantes_sinmision.csv   ← written by CSV export
+    └── operaciones_esa.xml         ← read by XML import
+```
+
+If you launch the application from a different working directory, update the `ruta.fichero.*` values accordingly.
+
+## How GestorConexionJDBC uses these keys
+
+```java
+public static Connection obtenerConexion() throws SQLException {
+    String url      = GestorFicheroConfiguracion.obtenerValor("jdbc.url");
+    String usuario  = GestorFicheroConfiguracion.obtenerValor("jdbc.usuario");
+    String password = GestorFicheroConfiguracion.obtenerValor("jdbc.password");
+    if (url == null || usuario == null) {
+        throw new IllegalStateException(
+            "Propiedades JDBC no configuradas correctamente en application.properties");
+    }
+    return DriverManager.getConnection(url, usuario, password);
+}
+```
+
+If either `jdbc.url` or `jdbc.usuario` resolves to `null` (missing key), the method throws an `IllegalStateException` before attempting any network connection.
+
+<Warning>
+  Storing database credentials in a plain-text properties file is convenient for development but insecure in production. Anyone with read access to `configuracion/aplicacion.properties` can extract the password. Consider using environment variables or a secrets manager and injecting values at runtime instead of committing credentials to version control.
+</Warning>
