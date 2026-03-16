@@ -1,0 +1,72 @@
+{
+  "projectType": "data-platform",
+  "projectName": "Agencia ESA — GEMIS",
+  "projectDescription": "A Java console application for the ESA space agency that manages missions, crew, and spacecraft through a MySQL database with CSV export and XML import capabilities.",
+  "theme": "linden",
+  "primaryColor": "#1A3A5C",
+  "lightColor": "#4A90D9",
+  "darkColor": "#0D1F33",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Architecture",
+            "pages": [
+              "architecture/overview",
+              "architecture/data-model",
+              "architecture/dao-pattern"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/configuration",
+              "guides/csv-export",
+              "guides/xml-import",
+              "guides/querying-missions"
+            ]
+          },
+          {
+            "group": "Reference",
+            "pages": [
+              "reference/exceptions",
+              "reference/value-objects",
+              "reference/dao-interfaces"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Export crew members without assigned missions to CSV",
+    "Import and process ESA operations from XML files",
+    "Query missions started in a given year with formatted output",
+    "DAO pattern with JDBC for MySQL database access",
+    "Centralized JDBC connection management via properties file",
+    "Custom AgenciaEsaException with error codes and origin class tracking"
+  ],
+  "publicApiSurface": [
+    "AplicacionAgenciaESA.ejecutarFuncionalidades(String operacion)",
+    "IMisionDAO.obtenerMisionesIniciadasEnAnyo(int anyo)",
+    "IMisionDAO.actualizarMisionPorNaveCuerpoFecha(Mision mision)",
+    "ITripulanteDAO.obtenerTripulantesSinMision()",
+    "ITripulanteDAO.obtenerTripulantePorIdESA(int identificadorESA)",
+    "ITripulanteDAO.actualizarTripulantePorIdESA(Tripulante tripulante)",
+    "ITripulanteDAO.insertarTripulante(Tripulante tripulante)",
+    "ProcesadorTripulantesCSV.almacenarTripulantesSinMisionEnFicheroCSV()",
+    "ProcesadorXMLMision.procesarFicheroXMLMisiones()",
+    "GestorConexionJDBC.obtenerConexion()",
+    "GestorFicheroConfiguracion.obtenerValor(String clave)",
+    "ConversorTiposDatosYFormatos.convertirAFechaConFormato(LocalDate fecha, String formato)"
+  ]
+}
